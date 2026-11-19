@@ -452,6 +452,8 @@ async function main() {
             const textElements = container.querySelectorAll('span[dir="auto"], div[dir="auto"]');
             const textParts = [];
             textElements.forEach((el) => {
+              // The grey-arrow topic tag ("> Tech Threads") is a link to a topic/search page, not post text.
+              if (el.closest('a[href*="/topic/"], a[href*="/search"]')) return;
               const t = el.textContent ? el.textContent.trim() : '';
               if (
                 t &&

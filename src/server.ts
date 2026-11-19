@@ -297,6 +297,8 @@ export function cleanPostContent(rawText: string, username?: string): string {
     if (/^(ai threads|tech threads|design threads|business threads|software engineer|content creators|upwork|freelance|kerja luar negri)$/i.test(line)) continue;
     if (/^(threads|original audio|translated|translate|replying to|edited|\d+\/\d+)$/i.test(line)) continue;
     if (lLower.endsWith(" threads")) continue;
+    // A lone arrow glyph left over from the topic-tag chip.
+    if (/^[>›»→❯‹]+$/.test(line)) continue;
     // Skip numeric metrics counters like "2.9K 405 159 1.7K" or "100 likes"
     if (/^(\d+(\.\d+)?[KMkm]?\s*)+$/.test(line) && /\d/.test(line)) continue;
     if (/^\d+[\s]*(likes?|replies|reposts?|views?|shares?)/i.test(line)) continue;
