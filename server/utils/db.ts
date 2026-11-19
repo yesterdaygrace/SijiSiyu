@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { EncryptedValue } from "./security.js";
+import { discoverTopics, pickBestCollection, parseKeywords } from "../../src/topics.js";
 
 const dataDir = path.join(process.cwd(), "data");
 try {
@@ -80,9 +81,29 @@ db.exec(`
     FOREIGN KEY (collection_id) REFERENCES collections(id) ON DELETE CASCADE
   );
 
+  -- Topics the user deleted from auto-created collections; never re-discovered.
+  CREATE TABLE IF NOT EXISTS dismissed_topics (
+    term TEXT PRIMARY KEY
+  );
+
   CREATE INDEX IF NOT EXISTS idx_post_collections_collection ON post_collections(collection_id);
   CREATE INDEX IF NOT EXISTS idx_post_collections_post ON post_collections(post_permalink);
 `);
+
+// Migration: mark collections created by topic discovery (existing rows default to user-owned).
+if (!(db.prepare("PRAGMA table_info(collections)").all() as Array<{ name: string }>).some((c) => c.name === "auto")) {
+  db.exec("ALTER TABLE collections ADD COLUMN auto INTEGER NOT NULL DEFAULT 0");
+}
+
+// Migration: remember links the user made by hand so auto-sorting never moves them.
+if (!(db.prepare("PRAGMA table_info(post_collections)").all() as Array<{ name: string }>).some((c) => c.name === "manual")) {
+  try {
+    db.exec("ALTER TABLE post_collections ADD COLUMN manual INTEGER NOT NULL DEFAULT 0");
+  } catch (err) {
+    // Another process (e.g. the dev server and a CLI sync) may have added it first.
+    if (!String((err as Error).message).includes("duplicate column")) throw err;
+  }
+}
 
 export interface AccountRecord {
   userId: string;
@@ -229,31 +250,120 @@ export function initCollections(): void {
     insertCol.run("articles", "Articles & Reads", "book-open", "#ffffff", "read,book,programmer,craft,notes,article,essay,queue,study,learn,review,guide", 0, now + 2);
     insertCol.run("ideas", "Ideas & Tools", "lightbulb", "#ffffff", "idea,project,tool,startup,product,feature,workflow,system,automation,club,saas,indie", 0, now + 3);
   }
-
-  // Populate post_collections for existing posts if empty
-  const pcCount = db.prepare("SELECT COUNT(*) AS count FROM post_collections").get() as { count: number };
-  if (pcCount.count === 0) {
-    const cols = db.prepare("SELECT id, keywords FROM collections WHERE keywords != ''").all() as Array<{ id: string; keywords: string }>;
-    const posts = db.prepare("SELECT permalink, text, username FROM saved_posts").all() as Array<{ permalink: string; text: string; username: string }>;
-    if (posts.length > 0 && cols.length > 0) {
-      const insertPC = db.prepare("INSERT OR IGNORE INTO post_collections (post_permalink, collection_id, created_at) VALUES (?, ?, ?)");
-      const now = Date.now();
-      const batch = db.transaction(() => {
-        for (const p of posts) {
-          const text = `${p.text} ${p.username}`.toLowerCase();
-          for (const col of cols) {
-            const kwList = col.keywords.split(",").map((k) => k.trim().toLowerCase()).filter(Boolean);
-            if (kwList.some((kw) => text.includes(kw))) {
-              insertPC.run(p.permalink, col.id, now);
-            }
-          }
-        }
-      });
-      batch();
-    }
-  }
 }
+/**
+ * Assigns every post that has no collection to exactly one collection.
+ * Order: user-owned collections first, then auto-created ones, then newly discovered topics
+ * (new `auto` collections, minimum cluster size applies). Posts already in a collection never move.
+ * Never deletes posts.
+ */
+export function autoOrganizeCollections(): { assigned: number; created: number } {
+  const run = db.transaction(() => {
+    // A collection's name counts as a keyword, so "devops" or "ai eng" work without typing tags.
+    const cols = db.prepare("SELECT id, name, keywords, created_at AS createdAt, auto FROM collections").all() as Array<{
+      name: string;
+      id: string;
+      keywords: string;
+      createdAt: number;
+      auto: number;
+    }>;
+    for (const c of cols) {
+      const name = c.name.trim().toLowerCase();
+      c.keywords = [c.keywords, name, ...name.split(/\s+/).filter((w) => w.length > 1)].filter(Boolean).join(",");
+    }
+    const userCols = cols.filter((c) => !c.auto);
+    const autoCols = cols.filter((c) => c.auto);
+    const now = Date.now();
+    const link = db.prepare("INSERT OR IGNORE INTO post_collections (post_permalink, collection_id, created_at) VALUES (?, ?, ?)");
+    let assigned = 0;
+
+    // Re-sort posts the user never placed by hand: a better keyword match wins, no match leaves them where they are.
+    const sorted = db
+      .prepare(
+        `SELECT sp.permalink, sp.text, sp.username, pc.collection_id AS current
+         FROM saved_posts sp JOIN post_collections pc ON pc.post_permalink = sp.permalink
+         WHERE sp.permalink NOT IN (SELECT post_permalink FROM post_collections WHERE manual = 1)`,
+      )
+      .all() as Array<{ permalink: string; text: string; username: string; current: string }>;
+    const unlinkAuto = db.prepare("DELETE FROM post_collections WHERE post_permalink = ? AND manual = 0");
+    for (const post of sorted) {
+      const best = pickBestCollection(post, userCols) ?? pickBestCollection(post, autoCols);
+      if (best && best !== post.current) {
+        unlinkAuto.run(post.permalink);
+        link.run(post.permalink, best, now);
+        assigned++;
+      }
+    }
+
+    const loose = db
+      .prepare("SELECT permalink, text, username FROM saved_posts WHERE permalink NOT IN (SELECT post_permalink FROM post_collections)")
+      .all() as Array<{ permalink: string; text: string; username: string }>;
+    if (loose.length === 0) return { assigned, created: 0 };
+    const leftover: typeof loose = [];
+    for (const post of loose) {
+      const best = pickBestCollection(post, userCols) ?? pickBestCollection(post, autoCols);
+      if (best) {
+        link.run(post.permalink, best, now);
+        assigned++;
+      } else {
+        leftover.push(post);
+      }
+    }
+
+    const exclude = new Set<string>();
+    for (const row of db.prepare("SELECT term FROM dismissed_topics").all() as Array<{ term: string }>) exclude.add(row.term);
+    for (const c of cols) for (const k of parseKeywords(c.keywords)) exclude.add(k);
+
+    let created = 0;
+    const insertCol = db.prepare(
+      "INSERT INTO collections (id, name, icon, color, keywords, is_default, auto, created_at) VALUES (?, ?, 'bookmark', '#ffffff', ?, 0, 1, ?)",
+    );
+    for (const topic of discoverTopics(leftover, { exclude })) {
+      let id = `auto-${topic.seed.replace(/[^a-z0-9]+/g, "-")}`;
+      if (db.prepare("SELECT 1 FROM collections WHERE id = ?").get(id)) id = `${id}-${now.toString(36).slice(-4)}`;
+      insertCol.run(id, topic.name, topic.keywords.join(","), now + created);
+      for (const permalink of topic.permalinks) {
+        link.run(permalink, id, now);
+        assigned++;
+      }
+      created++;
+    }
+    return { assigned, created };
+  });
+  return run();
+}
+
+/**
+ * One-time cleanup (PRAGMA user_version 0 -> 1): a post linked to several collections keeps only its
+ * best-matching one (older collection on ties). Only post<->collection links are removed.
+ */
+function collapseMultiAssignments(): void {
+  if ((db.pragma("user_version", { simple: true }) as number) >= 1) return;
+  const run = db.transaction(() => {
+    const multi = db
+      .prepare("SELECT post_permalink AS permalink FROM post_collections GROUP BY post_permalink HAVING COUNT(*) > 1")
+      .all() as Array<{ permalink: string }>;
+    const getPost = db.prepare("SELECT permalink, text, username FROM saved_posts WHERE permalink = ?");
+    const getCols = db.prepare(
+      "SELECT c.id, c.keywords, c.created_at AS createdAt FROM collections c JOIN post_collections pc ON pc.collection_id = c.id WHERE pc.post_permalink = ? ORDER BY c.created_at ASC",
+    );
+    const unlink = db.prepare("DELETE FROM post_collections WHERE post_permalink = ? AND collection_id != ?");
+    for (const { permalink } of multi) {
+      const post = getPost.get(permalink) as { permalink: string; text: string; username: string } | undefined;
+      const linked = getCols.all(permalink) as Array<{ id: string; keywords: string; createdAt: number }>;
+      const first = linked[0];
+      if (!post || linked.length < 2 || !first) continue;
+      const keep = pickBestCollection(post, linked) ?? first.id;
+      unlink.run(permalink, keep);
+    }
+    db.pragma("user_version = 1");
+  });
+  run();
+}
+
 initCollections();
+collapseMultiAssignments();
+autoOrganizeCollections();
 
 export function listCollections(): CollectionRecord[] {
   const rows = db.prepare(`
@@ -316,22 +426,8 @@ export function createCollection(input: {
     VALUES (?, ?, ?, ?, ?, 0, ?)
   `).run(id, name, icon, color, keywords, now);
 
-  if (keywords) {
-    const kwList = keywords.split(",").map((k) => k.trim().toLowerCase()).filter(Boolean);
-    if (kwList.length > 0) {
-      const posts = db.prepare("SELECT permalink, text, username FROM saved_posts").all() as Array<{ permalink: string; text: string; username: string }>;
-      const insertPC = db.prepare("INSERT OR IGNORE INTO post_collections (post_permalink, collection_id, created_at) VALUES (?, ?, ?)");
-      const batch = db.transaction(() => {
-        for (const p of posts) {
-          const text = `${p.text} ${p.username}`.toLowerCase();
-          if (kwList.some((k) => text.includes(k))) {
-            insertPC.run(p.permalink, id, now);
-          }
-        }
-      });
-      batch();
-    }
-  }
+  // Claims matching posts that have no collection yet (posts already in a collection stay put).
+  autoOrganizeCollections();
 
   const countRow = db.prepare("SELECT COUNT(*) AS count FROM post_collections WHERE collection_id = ?").get(id) as { count: number };
 
@@ -384,33 +480,12 @@ export function updateCollection(
 
   db.prepare(`
     UPDATE collections
-    SET name = ?, icon = ?, color = ?, keywords = ?
+    SET name = ?, icon = ?, color = ?, keywords = ?, auto = 0
     WHERE id = ?
   `).run(name, icon, color, keywords, id);
 
-  // If keywords changed, re-evaluate keyword assignments for this collection
-  if (keywords && keywords !== existing.keywords) {
-    const kwList = keywords.split(",").map((k) => k.trim().toLowerCase()).filter(Boolean);
-    if (kwList.length > 0) {
-      const posts = db.prepare("SELECT permalink, text, username FROM saved_posts").all() as Array<{
-        permalink: string;
-        text: string;
-        username: string;
-      }>;
-      const insertPC = db.prepare(
-        "INSERT OR IGNORE INTO post_collections (post_permalink, collection_id, created_at) VALUES (?, ?, ?)",
-      );
-      const batch = db.transaction(() => {
-        for (const p of posts) {
-          const text = `${p.text} ${p.username}`.toLowerCase();
-          if (kwList.some((k) => text.includes(k))) {
-            insertPC.run(p.permalink, id, Date.now());
-          }
-        }
-      });
-      batch();
-    }
-  }
+  // Editing an auto collection makes it user-owned (auto = 0). New keywords claim only uncategorised posts.
+  autoOrganizeCollections();
 
   const countRow = db.prepare("SELECT COUNT(*) AS count FROM post_collections WHERE collection_id = ?").get(id) as {
     count: number;
@@ -436,6 +511,12 @@ export function deleteCollection(id: string): boolean {
   const deleteCol = db.prepare("DELETE FROM collections WHERE id = ?");
 
   const run = db.transaction(() => {
+    // Remember topics of deleted auto collections so discovery doesn't recreate them.
+    const col = db.prepare("SELECT keywords, auto FROM collections WHERE id = ?").get(id) as { keywords: string; auto: number } | undefined;
+    if (col?.auto) {
+      const dismiss = db.prepare("INSERT OR IGNORE INTO dismissed_topics (term) VALUES (?)");
+      for (const k of parseKeywords(col.keywords)) dismiss.run(k);
+    }
     deletePC.run(id);
     const result = deleteCol.run(id);
     return result.changes > 0;
@@ -447,7 +528,7 @@ export function deleteCollection(id: string): boolean {
 export function assignPostToCollection(permalink: string, collectionId: string, action: "add" | "remove"): void {
   if (collectionId === "all") return;
   if (action === "add") {
-    db.prepare("INSERT OR IGNORE INTO post_collections (post_permalink, collection_id, created_at) VALUES (?, ?, ?)")
+    db.prepare("INSERT INTO post_collections (post_permalink, collection_id, created_at, manual) VALUES (?, ?, ?, 1) ON CONFLICT(post_permalink, collection_id) DO UPDATE SET manual = 1")
       .run(permalink, collectionId, Date.now());
   } else {
     db.prepare("DELETE FROM post_collections WHERE post_permalink = ? AND collection_id = ?")
@@ -632,19 +713,7 @@ export function upsertSavedPosts(posts: SavedPostInput[], source = "browser-scan
       });
     }
 
-    const cols = db.prepare("SELECT id, keywords FROM collections WHERE keywords != ''").all() as Array<{ id: string; keywords: string }>;
-    if (cols.length > 0) {
-      const insertPC = db.prepare("INSERT OR IGNORE INTO post_collections (post_permalink, collection_id, created_at) VALUES (?, ?, ?)");
-      for (const post of items) {
-        const text = `${post.text || ""} ${post.username || ""}`.toLowerCase();
-        for (const col of cols) {
-          const kwList = col.keywords.split(",").map((k) => k.trim().toLowerCase()).filter(Boolean);
-          if (kwList.some((k) => text.includes(k))) {
-            insertPC.run(post.permalink, col.id, now);
-          }
-        }
-      }
-    }
+    autoOrganizeCollections();
   });
   upsert(posts);
 }

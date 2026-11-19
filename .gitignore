@@ -9,5 +9,7 @@ data/*
 !data/.gitkeep
 *.log
 .DS_Store
+.serena/
+graphify-out/
 
 

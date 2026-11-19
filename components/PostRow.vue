@@ -110,16 +110,6 @@ async function handleToggleCollection(colId: string) {
 
       <!-- Footer Tags & Collection Badges -->
       <div class="flex items-center gap-2 mt-3.5 flex-wrap">
-        <!-- Category Badge -->
-        <button
-          v-if="post.category && !assignedCollections.some(c => c.name.toLowerCase() === post.category?.toLowerCase())"
-          @click.stop="post.filter ? setCollectionFilter(post.filter) : null"
-          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-surface-2 border border-line text-[11px] font-semibold text-white hover:border-white transition-colors cursor-pointer"
-          :title="post.filter ? `Filter by ${post.category}` : post.category"
-        >
-          <span class="w-1.5 h-1.5 rounded-full bg-white" />
-          {{ post.category }}
-        </button>
 
         <!-- Custom Collection Badges (Clickable to Filter) -->
         <button

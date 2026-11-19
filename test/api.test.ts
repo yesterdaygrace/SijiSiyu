@@ -15,6 +15,7 @@ test.before(async () => {
     env: {
       ...process.env,
       PORT: String(testPort),
+      APP_BASE_URL: baseUrl,
       DATABASE_PATH: testDbPath,
     },
     stdio: "pipe",
@@ -311,4 +312,44 @@ test("API: Collections CRUD and assignment", async () => {
   const delData = await delRes.json();
   assert.equal(delData.status, "ok");
   assert.equal(delData.deleted, true);
+});
+
+test("API: Security headers and CORS defense", async () => {
+  // 1. Check security headers
+  const res = await fetch(`${baseUrl}/api/health`);
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(res.headers.get("x-frame-options"), "DENY");
+  assert.equal(res.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+
+  // 2. Allowed CORS origin
+  const allowedCors = await fetch(`${baseUrl}/api/health`, {
+    headers: { Origin: "https://www.threads.net" },
+  });
+  assert.equal(allowedCors.headers.get("access-control-allow-origin"), "https://www.threads.net");
+
+  // 3. Rejected CORS origin (attacker bypass attempt)
+  const rejectedCors = await fetch(`${baseUrl}/api/health`, {
+    headers: { Origin: "https://evil-threads.net" },
+  });
+  assert.equal(rejectedCors.headers.get("access-control-allow-origin"), null);
+
+  // 3b. Another localhost port is same-site for cookies and must not be allowed
+  const otherPort = await fetch(`${baseUrl}/api/health`, {
+    headers: { Origin: "http://localhost:5173" },
+  });
+  assert.equal(otherPort.headers.get("access-control-allow-origin"), null);
+  const ownPort = await fetch(`${baseUrl}/api/health`, { headers: { Origin: baseUrl } });
+  assert.equal(ownPort.headers.get("access-control-allow-origin"), baseUrl);
+
+  // 3c. PUT is advertised for preflight
+  const preflight = await fetch(`${baseUrl}/api/health`, {
+    method: "OPTIONS",
+    headers: { Origin: "https://www.threads.net" },
+  });
+  assert.match(preflight.headers.get("access-control-allow-methods") ?? "", /\bPUT\b/);
+
+  // 4. Rate limit headers present
+  const statusRes = await fetch(`${baseUrl}/api/auth/status`);
+  assert.ok(statusRes.headers.get("x-ratelimit-limit"));
+  assert.ok(statusRes.headers.get("x-ratelimit-remaining"));
 });

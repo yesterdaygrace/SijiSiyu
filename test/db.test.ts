@@ -146,7 +146,8 @@ test("Database collections: create, list, assign, and delete", () => {
   // Add a test post
   const testPost = {
     permalink: "https://www.threads.net/@dev/post/AIPOST",
-    username: "dev",
+    // Not "dev": that would also match the Development keyword, and a post now lands in only one collection.
+    username: "alice",
     text: "Building an AI agent with prompt engineering",
   };
   upsertSavedPosts([testPost]);

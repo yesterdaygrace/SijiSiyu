@@ -16,8 +16,12 @@ export function isOAuthConfigured(): boolean {
 
 export function getAppBaseUrl(event: H3Event): string {
   if (process.env.APP_BASE_URL) return process.env.APP_BASE_URL;
-  const host = getRequestHeader(event, "host") || "localhost:3000";
-  const proto = getRequestHeader(event, "x-forwarded-proto") || "http";
+  const rawHost = getRequestHeader(event, "host") || "";
+  // Validate host against loopback or safe pattern to prevent Host Header Poisoning
+  const isSafeHost = /^(localhost|127\.0\.0\.1)(:[0-9]{1,5})?$/.test(rawHost);
+  const host = isSafeHost ? rawHost : `localhost:${process.env.PORT || "3000"}`;
+  const rawProto = getRequestHeader(event, "x-forwarded-proto");
+  const proto = rawProto === "https" ? "https" : "http";
   return `${proto}://${host}`;
 }
 

@@ -78,8 +78,15 @@ function extractDecryptedCookies() {
     const dbpath = path.join(os.homedir(), ".config", "BraveSoftware", "Brave-Browser", "Default", "Cookies");
     if (!fs.existsSync(dbpath)) return [];
 
-    const tmpDb = path.join(os.tmpdir(), `brave-cookies-${Date.now()}.sqlite`);
+    const secureTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "brave-cookies-"));
+    try {
+      fs.chmodSync(secureTmpDir, 0o700);
+    } catch {}
+    const tmpDb = path.join(secureTmpDir, "cookies.sqlite");
     fs.copyFileSync(dbpath, tmpDb);
+    try {
+      fs.chmodSync(tmpDb, 0o600);
+    } catch {}
 
     try {
       const db = new Database(tmpDb, { readonly: true });
@@ -119,7 +126,7 @@ function extractDecryptedCookies() {
       return cookies;
     } finally {
       try {
-        fs.rmSync(tmpDb, { force: true });
+        fs.rmSync(secureTmpDir, { recursive: true, force: true });
       } catch {}
     }
   } catch (err) {
@@ -128,12 +135,12 @@ function extractDecryptedCookies() {
 }
 
 function setupTempBraveProfile() {
-  const tmpDir = path.join(os.tmpdir(), `brave-threads-auto-sync-${Date.now()}`);
-  if (fs.existsSync(tmpDir)) {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "brave-threads-auto-sync-"));
+  try {
+    fs.chmodSync(tmpDir, 0o700);
+  } catch {}
   const defaultDir = path.join(tmpDir, "Default");
-  fs.mkdirSync(defaultDir, { recursive: true });
+  fs.mkdirSync(defaultDir, { recursive: true, mode: 0o700 });
 
   const srcBase = path.join(os.homedir(), ".config", "BraveSoftware", "Brave-Browser");
 
@@ -236,11 +243,13 @@ class CdpClient {
   }
 }
 
-async function saveDirectToSqlite(posts) {
+async function saveDirectToSqlite(posts, prune = false) {
   const dataDir = path.join(process.cwd(), "data");
   fs.mkdirSync(dataDir, { recursive: true });
   const db = new Database(path.join(dataDir, "saved.sqlite"));
   db.pragma("journal_mode = WAL");
+  // Needed so deleting a post cascades its collection links (posts themselves are never touched by collections).
+  db.pragma("foreign_keys = ON");
 
   const stmt = db.prepare(`
     INSERT INTO saved_posts (
@@ -284,9 +293,20 @@ async function saveDirectToSqlite(posts) {
     }
   });
 
-  insertMany(posts);
+  let removed = 0;
+  const run = db.transaction((items) => {
+    insertMany(items);
+    if (prune && items.length > 0) {
+      const keep = new Set(items.map((p) => p.permalink));
+      const del = db.prepare("DELETE FROM saved_posts WHERE permalink = ?");
+      for (const row of db.prepare("SELECT permalink FROM saved_posts").all()) {
+        if (!keep.has(row.permalink)) removed += del.run(row.permalink).changes;
+      }
+    }
+  });
+  run(posts);
   const total = db.prepare("SELECT COUNT(*) AS count FROM saved_posts").get().count;
-  return { imported: posts.length, currentCount: total };
+  return { imported: posts.length, currentCount: total, removed };
 }
 
 async function main() {
@@ -321,6 +341,8 @@ async function main() {
     [
       `--remote-debugging-port=${CDP_PORT}`,
       `--user-data-dir=${tmpProfile}`,
+      // Hidden by default; set SYNC_SHOW_BROWSER=1 to watch the window for debugging.
+      ...(process.env.SYNC_SHOW_BROWSER === "1" ? [] : ["--headless=new", "--window-size=1280,1600"]),
       "--no-first-run",
       "--no-default-browser-check",
       "about:blank",
@@ -488,6 +510,9 @@ async function main() {
     const maxScrolls = isFullScan ? 80 : 15;
     let prevTotal = currentTotal;
     let staleCount = 0;
+    // True only when the feed stopped yielding new posts before the scroll cap,
+    // i.e. we saw the whole saved list. Only then is it safe to prune removed posts.
+    let reachedEnd = false;
 
     for (let s = 1; s <= maxScrolls; s++) {
       await cdpClient.evaluate(`
@@ -535,6 +560,7 @@ async function main() {
           staleCount = 0;
           prevTotal = retryTotal;
         } else if (staleCount >= (isFullScan ? 5 : 2)) {
+          reachedEnd = true;
           break;
         }
       }
@@ -554,7 +580,7 @@ async function main() {
             Origin: BACKEND_URL,
           },
           body: JSON.stringify({
-            completeScan: false,
+            completeScan: reachedEnd,
             posts,
             source: "brave-cdp-sync",
           }),
@@ -564,7 +590,7 @@ async function main() {
         }
         syncResult = await syncRes.json();
       } else {
-        syncResult = await saveDirectToSqlite(posts);
+        syncResult = await saveDirectToSqlite(posts, reachedEnd);
       }
 
       emitEvent("complete", {

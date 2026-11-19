@@ -10,3 +10,9 @@ test("cleanThreadsUrl: strips tracking parameters from Threads URLs", () => {
   const simpleUrl = "https://www.threads.net/@buildwithgo/post/C-go-patterns-101";
   assert.equal(cleanThreadsUrl(simpleUrl), simpleUrl);
 });
+
+test("cleanThreadsUrl: neutralizes javascript: and non-http/https schemes", () => {
+  assert.equal(cleanThreadsUrl("javascript:alert(1)"), "");
+  assert.equal(cleanThreadsUrl("data:text/html,<script>alert(1)</script>"), "");
+  assert.equal(cleanThreadsUrl("vbscript:msgbox(1)"), "");
+});

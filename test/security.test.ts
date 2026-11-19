@@ -9,6 +9,8 @@ import {
   secureRandomToken,
   sha256,
 } from "../server/utils/security.js";
+import { isAllowedOrigin } from "../server/utils/cors.js";
+import { checkRateLimit } from "../server/utils/rateLimit.js";
 
 test("isEncryptionConfigured returns true when 64-hex key is set", () => {
   assert.equal(isEncryptionConfigured(), true);
@@ -57,4 +59,51 @@ test("parseCookies parses cookie headers into key-value map", () => {
 test("parseCookies handles empty or undefined header", () => {
   assert.deepEqual(parseCookies(undefined), {});
   assert.deepEqual(parseCookies(""), {});
+});
+
+test("isAllowedOrigin: validates allowed origins and rejects attacker variations", () => {
+  // Allowed origins
+  assert.equal(isAllowedOrigin("https://www.threads.net"), true);
+  assert.equal(isAllowedOrigin("https://threads.net"), true);
+  assert.equal(isAllowedOrigin("https://www.threads.com"), true);
+  assert.equal(isAllowedOrigin("https://threads.com"), true);
+  assert.equal(isAllowedOrigin("http://localhost:3000"), true);
+  assert.equal(isAllowedOrigin("http://127.0.0.1:3000"), true);
+  assert.equal(isAllowedOrigin("chrome-extension://abcdefghijklmnop"), true);
+  assert.equal(isAllowedOrigin("moz-extension://abcdefghijklmnop"), true);
+
+  // Attacker bypass attempts (substring, subdomain, suffix attacks)
+  assert.equal(isAllowedOrigin("http://localhost:5173"), false);
+  assert.equal(isAllowedOrigin("http://127.0.0.1:8080"), false);
+  assert.equal(isAllowedOrigin("http://localhost:4000", "http://localhost:4000"), true);
+  assert.equal(isAllowedOrigin("https://evil-threads.net"), false);
+  assert.equal(isAllowedOrigin("https://threads.net.evil.com"), false);
+  assert.equal(isAllowedOrigin("https://attacker-localhost.com"), false);
+  assert.equal(isAllowedOrigin("https://fake-threads.com"), false);
+  assert.equal(isAllowedOrigin("javascript:alert(1)"), false);
+  assert.equal(isAllowedOrigin(""), false);
+  assert.equal(isAllowedOrigin(undefined), false);
+});
+
+test("checkRateLimit: enforces request limits within time window", () => {
+  const bucket = `test_${Date.now()}`;
+  const key = "user_1";
+  const limit = 3;
+  const windowMs = 1000;
+
+  const r1 = checkRateLimit(bucket, key, limit, windowMs);
+  assert.equal(r1.allowed, true);
+  assert.equal(r1.remaining, 2);
+
+  const r2 = checkRateLimit(bucket, key, limit, windowMs);
+  assert.equal(r2.allowed, true);
+  assert.equal(r2.remaining, 1);
+
+  const r3 = checkRateLimit(bucket, key, limit, windowMs);
+  assert.equal(r3.allowed, true);
+  assert.equal(r3.remaining, 0);
+
+  const r4 = checkRateLimit(bucket, key, limit, windowMs);
+  assert.equal(r4.allowed, false);
+  assert.equal(r4.remaining, 0);
 });

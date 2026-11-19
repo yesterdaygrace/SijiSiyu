@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { usePosts, type SavedPost, detectCategory } from "./usePosts";
+import { usePosts, type SavedPost } from "./usePosts";
 import { useAuth } from "./useAuth";
 import { useToast } from "./useToast";
 
@@ -9,6 +9,8 @@ export interface LiveSyncState {
   message: string;
   scannedCount: number;
   importedCount: number;
+  scroll: number;
+  maxScrolls: number;
   error: string | null;
   requiresAuth: boolean;
 }
@@ -19,6 +21,8 @@ const syncState = ref<LiveSyncState>({
   message: "Idle",
   scannedCount: 0,
   importedCount: 0,
+  scroll: 0,
+  maxScrolls: 0,
   error: null,
   requiresAuth: false,
 });
@@ -58,6 +62,8 @@ export function useSSE() {
             message: data.message || syncState.value.message,
             scannedCount: data.scannedCount ?? syncState.value.scannedCount,
             importedCount: data.importedCount ?? syncState.value.importedCount,
+            scroll: data.scroll ?? syncState.value.scroll,
+            maxScrolls: data.maxScrolls ?? syncState.value.maxScrolls,
             error: data.error || null,
             requiresAuth: Boolean(data.requiresAuth),
           };
@@ -81,15 +87,12 @@ export function useSSE() {
 
           for (const item of incomingItems) {
             if (!item.permalink) continue;
-            const cat = detectCategory(item.text, item.username);
             const newPost: SavedPost = {
               permalink: item.permalink,
               username: item.username,
               text: item.text,
               timestamp: item.timestamp || new Date().toISOString(),
               savedAt: item.savedAt || new Date().toISOString(),
-              category: cat.category,
-              filter: cat.filter,
               isNew: true,
             };
 
@@ -184,11 +187,23 @@ export function useSSE() {
         body: { fullScan },
       });
     } catch (err: any) {
+      const reason = err?.data?.statusMessage || err?.message || "Failed to start sync";
       syncState.value.isRunning = false;
-      syncState.value.error = err?.data?.statusMessage || err?.message || "Failed to start sync";
-      showToast(syncState.value.error!, "warning");
+      syncState.value.step = "error";
+      syncState.value.error = reason;
+      syncState.value.message = reason;
+      showToast(reason, "warning");
       throw err;
     }
+  }
+
+  function resetSync() {
+    syncState.value.step = "idle";
+    syncState.value.message = "Idle";
+    syncState.value.error = null;
+    syncState.value.requiresAuth = false;
+    syncState.value.scroll = 0;
+    syncState.value.maxScrolls = 0;
   }
 
   async function cancelSync() {
@@ -207,5 +222,6 @@ export function useSSE() {
     disconnect,
     triggerSync,
     cancelSync,
+    resetSync,
   };
 }

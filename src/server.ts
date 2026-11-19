@@ -84,18 +84,32 @@ app.use(helmet({
 }));
 app.use((req: Request, res: Response, next: NextFunction) => {
   const origin = req.get("origin");
-  if (
-    origin &&
-    (origin.startsWith("chrome-extension://") ||
-      origin.startsWith("moz-extension://") ||
-      origin === appBaseUrl ||
-      origin.includes("threads.net") ||
-      origin.includes("threads.com"))
-  ) {
+  const isAllowedOrigin = (orig?: string): boolean => {
+    if (!orig) return false;
+    if (orig.startsWith("chrome-extension://") || orig.startsWith("moz-extension://")) return true;
+    try {
+      const u = new URL(orig);
+      const h = u.hostname.toLowerCase();
+      return (
+        // Loopback only on the app's own port; other local ports are same-site for cookies.
+        ((h === "localhost" || h === "127.0.0.1") && u.port === new URL(appBaseUrl).port) ||
+        h === "threads.net" ||
+        h === "www.threads.net" ||
+        h === "threads.com" ||
+        h === "www.threads.com" ||
+        (Boolean(appBaseUrl) && new URL(appBaseUrl).origin === u.origin)
+      );
+    } catch {
+      return false;
+    }
+  };
+
+  if (origin && isAllowedOrigin(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
     res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Vary", "Origin");
   }
   if (req.method === "OPTIONS") {
     res.sendStatus(204);
@@ -192,6 +206,18 @@ function requireSession(req: Request, res: Response, next: NextFunction): void {
   next();
 }
 
+const THREADS_HOSTS = new Set(["threads.net", "www.threads.net", "threads.com", "www.threads.com"]);
+
+// Exact hostname match. A substring check would accept https://threads.net.evil.example.
+function isThreadsOrigin(origin: string): boolean {
+  try {
+    const u = new URL(origin);
+    return u.protocol === "https:" && THREADS_HOSTS.has(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 function checkSameOrigin(req: Request, res: Response, next: NextFunction): void {
   const origin = req.get("origin");
   if (!origin) {
@@ -201,8 +227,7 @@ function checkSameOrigin(req: Request, res: Response, next: NextFunction): void 
   if (
     origin.startsWith("chrome-extension://") ||
     origin.startsWith("moz-extension://") ||
-    origin.includes("threads.net") ||
-    origin.includes("threads.com")
+    isThreadsOrigin(origin)
   ) {
     next();
     return;

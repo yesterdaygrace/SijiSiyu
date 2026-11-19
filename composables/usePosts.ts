@@ -1,5 +1,6 @@
 import { ref, computed } from "vue";
 import { useToast } from "./useToast";
+import { useCollections } from "./useCollections";
 
 export interface SavedPost {
   permalink: string;
@@ -16,39 +17,6 @@ export interface SavedPost {
   filter?: string;
   collections?: string[];
   isNew?: boolean;
-}
-
-export function detectCategory(text = "", username = ""): { category: string; filter: string } {
-  const lower = `${text} ${username}`.toLowerCase();
-  if (
-    /\b(code|go|golang|python|rust|sql|db|postgres|api|concurrency|dev|developer|backend|frontend|linux|git|docker|programming|typescript|javascript|vue|nuxt|react)\b/.test(
-      lower,
-    )
-  ) {
-    return { category: "Development", filter: "dev" };
-  }
-  if (
-    /\b(design|ui|ux|interface|typography|tokens|css|layout|whitespace|visual|palette|brand|oled|minimal)\b/.test(
-      lower,
-    )
-  ) {
-    return { category: "Design", filter: "design" };
-  }
-  if (
-    /\b(read|book|programmer|craft|notes|article|essay|queue|study|learn|review|guide|book)\b/.test(
-      lower,
-    )
-  ) {
-    return { category: "Articles & reads", filter: "articles" };
-  }
-  if (
-    /\b(idea|project|tool|startup|product|feature|workflow|system|automation|club|saas|indie)\b/.test(
-      lower,
-    )
-  ) {
-    return { category: "Ideas", filter: "ideas" };
-  }
-  return { category: "Saved", filter: "all" };
 }
 
 export const SAMPLE_POSTS: SavedPost[] = [
@@ -96,6 +64,7 @@ const itemsPerPage = ref(12);
 
 export function usePosts() {
   const { showToast } = useToast();
+  const { fetchCollections } = useCollections();
 
   async function fetchPosts() {
     isLoading.value = true;
@@ -108,21 +77,14 @@ export function usePosts() {
         },
       });
 
-      // Enhance posts with category & filter detection
-      posts.value = (data.posts || []).map((p) => {
-        const cat = detectCategory(p.text, p.username);
-        const colList = Array.isArray(p.collections) ? [...p.collections] : [];
-        if (colList.length === 0 && cat.filter && cat.filter !== "all") {
-          colList.push(cat.filter);
-        }
-        return {
-          ...p,
-          category: cat.category,
-          filter: cat.filter,
-          collections: colList,
-        };
-      });
+      // Collections come from the server only; the client never guesses them.
+      posts.value = (data.posts || []).map((p) => ({
+        ...p,
+        collections: Array.isArray(p.collections) ? [...p.collections] : [],
+      }));
       totalCount.value = data.total;
+      // Keep pill counts and the post list from the same moment.
+      await fetchCollections();
     } catch (err: any) {
       console.warn("Could not fetch posts:", err?.message || err);
     } finally {
@@ -182,8 +144,7 @@ export function usePosts() {
       if (filter === "uncategorized") {
         if (p.collections && p.collections.length > 0) return false;
       } else if (filter !== "all") {
-        const inCols = (p.collections && p.collections.includes(filter)) || p.filter === filter;
-        if (!inCols) return false;
+        if (!p.collections?.includes(filter)) return false;
       }
 
       // 2. Media filter

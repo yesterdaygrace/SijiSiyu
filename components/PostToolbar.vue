@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { usePosts } from "~/composables/usePosts";
 import { useCollections } from "~/composables/useCollections";
 
@@ -21,7 +21,7 @@ const {
   setDateFilter,
 } = usePosts();
 
-const { collections } = useCollections();
+const { collections, collectionIcons } = useCollections();
 const searchInput = ref<HTMLInputElement | null>(null);
 
 function handleKeydown(e: KeyboardEvent) {
@@ -31,13 +31,43 @@ function handleKeydown(e: KeyboardEvent) {
   }
 }
 
+const pillRow = ref<HTMLElement | null>(null);
+const canScrollLeft = ref(false);
+const canScrollRight = ref(false);
+
+function updateScrollState() {
+  const el = pillRow.value;
+  canScrollLeft.value = !!el && el.scrollLeft > 1;
+  canScrollRight.value = !!el && el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+}
+
+function scrollPills(dir: 1 | -1) {
+  pillRow.value?.scrollBy({ left: dir * pillRow.value.clientWidth * 0.7, behavior: "smooth" });
+}
+
+function scrollActivePillIntoView() {
+  pillRow.value
+    ?.querySelector('[aria-pressed="true"]')
+    ?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+}
+
 onMounted(() => {
   window.addEventListener("keydown", handleKeydown);
+  window.addEventListener("resize", updateScrollState);
+  updateScrollState();
+  scrollActivePillIntoView();
 });
 
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
+  window.removeEventListener("resize", updateScrollState);
 });
+
+// Pills render async (collections load later) and the active one may be off-screen.
+watch([activeFilter, collections], () => nextTick(() => {
+  updateScrollState();
+  scrollActivePillIntoView();
+}));
 
 function clearSearch() {
   searchQuery.value = "";
@@ -91,11 +121,13 @@ const customCollections = computed(() => {
 <template>
   <div class="space-y-3 mb-6">
     <!-- Row 1: Collection Pills (Concise, Detailed, High-contrast) -->
-    <div class="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none select-none">
+    <div class="relative">
+    <div ref="pillRow" @scroll.passive="updateScrollState" class="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none select-none">
       <!-- 'All' Pill -->
       <button
         @click="setCollectionFilter('all')"
         class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border shrink-0"
+        :aria-pressed="activeFilter === 'all'"
         :class="
           activeFilter === 'all'
             ? 'bg-white text-black border-white shadow-sm font-extrabold'
@@ -120,6 +152,7 @@ const customCollections = computed(() => {
         :key="col.id"
         @click="setCollectionFilter(col.id)"
         class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border shrink-0"
+        :aria-pressed="activeFilter === col.id"
         :class="
           activeFilter === col.id
             ? 'bg-white text-black border-white shadow-sm font-extrabold'
@@ -127,29 +160,14 @@ const customCollections = computed(() => {
         "
         :title="col.keywords ? `Tags: ${col.keywords}` : col.name"
       >
-        <!-- Dynamic Icon -->
-        <svg v-if="col.icon === 'code'" class="w-3.5 h-3.5 stroke-current fill-none shrink-0" viewBox="0 0 24 24" stroke-width="2">
-          <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
-        </svg>
-        <svg v-else-if="col.icon === 'layout'" class="w-3.5 h-3.5 stroke-current fill-none shrink-0" viewBox="0 0 24 24" stroke-width="2">
-          <rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>
-        </svg>
-        <svg v-else-if="col.icon === 'book-open'" class="w-3.5 h-3.5 stroke-current fill-none shrink-0" viewBox="0 0 24 24" stroke-width="2">
-          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
-        </svg>
-        <svg v-else-if="col.icon === 'lightbulb'" class="w-3.5 h-3.5 stroke-current fill-none shrink-0" viewBox="0 0 24 24" stroke-width="2">
-          <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>
-        </svg>
-        <svg v-else class="w-3.5 h-3.5 stroke-current fill-none shrink-0" viewBox="0 0 24 24" stroke-width="2">
-          <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>
-        </svg>
+        <CollectionIcon :name="collectionIcons[col.id]" class="w-3.5 h-3.5" />
 
         <span>{{ col.name }}</span>
         <span
           class="text-[10px] px-1.5 py-0.2 rounded-md font-mono"
           :class="activeFilter === col.id ? 'bg-black/10 text-black font-bold' : 'bg-surface-2 text-muted border border-line'"
         >
-          {{ categoryCounts[col.id] || col.postCount || 0 }}
+          {{ categoryCounts[col.id] || 0 }}
         </span>
       </button>
 
@@ -157,6 +175,7 @@ const customCollections = computed(() => {
       <button
         @click="setCollectionFilter('uncategorized')"
         class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border shrink-0"
+        :aria-pressed="activeFilter === 'uncategorized'"
         :class="
           activeFilter === 'uncategorized'
             ? 'bg-white text-black border-white shadow-sm font-extrabold'
@@ -175,6 +194,25 @@ const customCollections = computed(() => {
           {{ categoryCounts.uncategorized || 0 }}
         </span>
       </button>
+    </div>
+    <button
+      v-if="canScrollLeft"
+      type="button"
+      @click="scrollPills(-1)"
+      aria-label="Scroll collections left"
+      class="absolute left-0 top-0 bottom-1 w-10 flex items-center justify-start bg-gradient-to-r from-black via-black/80 to-transparent text-[#888888] hover:text-white"
+    >
+      <svg class="w-4 h-4 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+    </button>
+    <button
+      v-if="canScrollRight"
+      type="button"
+      @click="scrollPills(1)"
+      aria-label="Scroll collections right"
+      class="absolute right-0 top-0 bottom-1 w-10 flex items-center justify-end bg-gradient-to-l from-black via-black/80 to-transparent text-[#888888] hover:text-white"
+    >
+      <svg class="w-4 h-4 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+    </button>
     </div>
 
     <!-- Row 2: Search Bar + Detailed Specific Filters (Media, Date, Sort, View) -->

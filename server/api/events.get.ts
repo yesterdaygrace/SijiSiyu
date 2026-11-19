@@ -6,6 +6,15 @@ export default defineEventHandler((event) => {
   const res = event.node.res;
   const req = event.node.req;
 
+  if (!registerSSEClient(res)) {
+    res.writeHead(503, {
+      "Content-Type": "application/json",
+      "Retry-After": "5",
+    });
+    res.end(JSON.stringify({ error: "SSE client capacity reached. Try again later." }));
+    return;
+  }
+
   res.writeHead(200, {
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache, no-transform",
@@ -22,8 +31,6 @@ export default defineEventHandler((event) => {
       savedPostCount: getSavedPostsCount(),
     })}\n\n`,
   );
-
-  registerSSEClient(res);
 
   req.on("close", () => {
     unregisterSSEClient(res);

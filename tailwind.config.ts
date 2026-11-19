@@ -24,7 +24,7 @@ export default {
           strong: "#333333",
         },
         body: "#a3a3a3",
-        muted: "#737373",
+        muted: "#8a8a8a",
         subtle: "#525252",
       },
       fontFamily: {

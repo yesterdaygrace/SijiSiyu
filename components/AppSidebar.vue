@@ -10,7 +10,7 @@ const emit = defineEmits<{
 }>();
 
 const { activeFilter, categoryCounts, setPage } = usePosts();
-const { collections, fetchCollections, createCollection, updateCollection, deleteCollection } = useCollections();
+const { collections, collectionIcons, fetchCollections, createCollection, updateCollection, deleteCollection } = useCollections();
 const { authState, devConnect, disconnect } = useAuth();
 const { isLive, syncState } = useSSE();
 
@@ -238,26 +238,8 @@ function handleDevSubmit() {
             ]"
           >
             <div class="flex items-center gap-2.5 min-w-0">
-              <!-- Dynamic Category Icons -->
-              <svg v-if="cat.icon === 'code'" class="w-4 h-4 stroke-current fill-none shrink-0" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>
-              </svg>
-              <svg v-else-if="cat.icon === 'layout'" class="w-4 h-4 stroke-current fill-none shrink-0" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>
-              </svg>
-              <svg v-else-if="cat.icon === 'book-open'" class="w-4 h-4 stroke-current fill-none shrink-0" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
-              </svg>
-              <svg v-else-if="cat.icon === 'lightbulb'" class="w-4 h-4 stroke-current fill-none shrink-0" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>
-              </svg>
-              <svg v-else-if="cat.icon === 'folder'" class="w-4 h-4 stroke-current fill-none shrink-0" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/>
-              </svg>
-              <svg v-else class="w-4 h-4 stroke-current fill-none shrink-0" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
-              </svg>
-              <div class="min-w-0">
+              <CollectionIcon :name="collectionIcons[cat.id]" class="w-4 h-4" />
+                            <div class="min-w-0">
                 <div class="truncate leading-snug">{{ cat.name }}</div>
                 <div 
                   v-if="cat.keywords" 
@@ -275,7 +257,7 @@ function handleDevSubmit() {
                 ? 'bg-[#262626] text-white border-[#383838]' 
                 : 'bg-[#181818] text-[#888888] border-[#222222]'"
             >
-              {{ cat.id === 'all' ? (categoryCounts.all || 0) : (categoryCounts[cat.id] ?? cat.postCount ?? 0) }}
+              {{ cat.id === 'all' ? (categoryCounts.all || 0) : (categoryCounts[cat.id] ?? 0) }}
             </span>
           </button>
 

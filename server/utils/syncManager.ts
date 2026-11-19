@@ -8,6 +8,8 @@ export interface SyncState {
   message: string;
   scannedCount: number;
   importedCount: number;
+  scroll: number;
+  maxScrolls: number;
   error: string | null;
   requiresAuth: boolean;
   startedAt: number | null;
@@ -19,6 +21,8 @@ const currentSync: SyncState = {
   message: "Idle",
   scannedCount: 0,
   importedCount: 0,
+  scroll: 0,
+  maxScrolls: 0,
   error: null,
   requiresAuth: false,
   startedAt: null,
@@ -40,6 +44,8 @@ export function startSyncJob(options: { fullScan?: boolean } = {}): { ok: boolea
   currentSync.message = "Starting Threads sync engine...";
   currentSync.scannedCount = 0;
   currentSync.importedCount = 0;
+  currentSync.scroll = 0;
+  currentSync.maxScrolls = 0;
   currentSync.error = null;
   currentSync.requiresAuth = false;
   currentSync.startedAt = Date.now();
@@ -69,6 +75,8 @@ export function startSyncJob(options: { fullScan?: boolean } = {}): { ok: boolea
             if (event.scannedCount !== undefined) currentSync.scannedCount = event.scannedCount;
           } else if (event.type === "progress") {
             if (event.scannedCount !== undefined) currentSync.scannedCount = event.scannedCount;
+            if (typeof event.scroll === "number") currentSync.scroll = event.scroll;
+            if (typeof event.maxScrolls === "number") currentSync.maxScrolls = event.maxScrolls;
             if (event.message) currentSync.message = event.message;
           } else if (event.type === "complete") {
             currentSync.step = "completed";

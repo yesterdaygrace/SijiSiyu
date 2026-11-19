@@ -2,9 +2,13 @@
  * Strips UTM and social sharing query parameters to return a clean canonical Threads URL.
  */
 export function cleanThreadsUrl(rawUrl: string): string {
-  if (!rawUrl) return "";
+  if (!rawUrl || typeof rawUrl !== "string") return "";
   try {
-    const url = new URL(rawUrl);
+    const url = new URL(rawUrl.trim());
+    // Only accept http and https protocols to prevent javascript: or data: injection
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return "";
+    }
     // Remove tracking and session params
     const trackingParams = [
       "s", "utm_source", "utm_medium", "utm_campaign", "utm_term",
@@ -17,8 +21,12 @@ export function cleanThreadsUrl(rawUrl: string): string {
     const clean = url.toString().replace(/\?$/, "");
     return clean;
   } catch {
-    // If invalid URL, strip query string manually
-    return rawUrl.split("?")[0];
+    // If not a valid parseable URL, reject dangerous schemes
+    const trimmed = rawUrl.trim();
+    if (/^[a-zA-Z0-9+.-]+:/.test(trimmed) && !trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+      return "";
+    }
+    return trimmed.split("?")[0];
   }
 }
 

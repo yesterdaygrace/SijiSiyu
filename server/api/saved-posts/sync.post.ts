@@ -8,13 +8,22 @@ import {
 } from "~/server/utils/db";
 import { broadcastEvent } from "~/server/utils/sse";
 
+function isThreadsHost(hostname: string): boolean {
+  return (
+    hostname === "threads.net" ||
+    hostname.endsWith(".threads.net") ||
+    hostname === "threads.com" ||
+    hostname.endsWith(".threads.com")
+  );
+}
+
 function normalizePermalink(input: unknown): string | null {
   if (typeof input !== "string" || !input.trim()) return null;
   try {
     const url = new URL(input.trim());
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
     const hostname = url.hostname.toLowerCase();
-    if (!hostname.endsWith("threads.net") && !hostname.endsWith("threads.com")) return null;
+    if (!isThreadsHost(hostname)) return null;
     return `${url.origin}${url.pathname}`;
   } catch {
     return null;

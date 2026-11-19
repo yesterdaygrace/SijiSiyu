@@ -15,6 +15,13 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  if (permalink.length > 1024 || collectionId.length > 64) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Parameter length exceeds allowed bounds.",
+    });
+  }
+
   try {
     assignPostToCollection(permalink, collectionId, action);
   } catch (err: any) {

@@ -4,6 +4,18 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   telemetry: false,
   modules: ["@nuxtjs/tailwindcss"],
+  routeRules: {
+    "/**": {
+      headers: {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        "Content-Security-Policy":
+          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self' ws: wss:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://threads.net",
+      },
+    },
+  },
   app: {
     head: {
       title: "Saved — Your Threads library",

@@ -1,4 +1,5 @@
-import { ref } from "vue";
+import { ref, computed } from "vue";
+import { assignIcons } from "./collectionIcons";
 import { useToast } from "./useToast";
 
 export interface CollectionItem {
@@ -26,6 +27,7 @@ const collections = ref<CollectionItem[]>([
 ]);
 
 const isLoadingCollections = ref(false);
+const collectionIcons = computed(() => assignIcons(collections.value.filter((c) => c.id !== "all")));
 
 export function useCollections() {
   const { showToast } = useToast();
@@ -113,6 +115,7 @@ export function useCollections() {
 
   return {
     collections,
+    collectionIcons,
     isLoadingCollections,
     fetchCollections,
     createCollection,

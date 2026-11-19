@@ -20,12 +20,24 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  const name = typeof body.name === "string" ? body.name.trim() : undefined;
+  if (name !== undefined && name.length > 100) {
+    throw createError({
+      statusCode: 400,
+      statusMessage: "Collection 'name' must be 100 characters or fewer.",
+    });
+  }
+
+  const icon = typeof body.icon === "string" ? body.icon.trim().slice(0, 32) : undefined;
+  const color = typeof body.color === "string" ? body.color.trim().slice(0, 16) : undefined;
+  const keywords = typeof body.keywords === "string" ? body.keywords.trim().slice(0, 1000) : undefined;
+
   try {
     const updated = updateCollection(id, {
-      name: typeof body.name === "string" ? body.name : undefined,
-      icon: typeof body.icon === "string" ? body.icon : undefined,
-      color: typeof body.color === "string" ? body.color : undefined,
-      keywords: typeof body.keywords === "string" ? body.keywords : undefined,
+      name,
+      icon,
+      color,
+      keywords,
     });
 
     broadcastEvent("collection_updated", updated);

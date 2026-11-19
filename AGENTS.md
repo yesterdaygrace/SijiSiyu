@@ -23,6 +23,7 @@ Gotchas:
   - Pure black & white OLED palette (#000000, #ffffff, #141414, #222222); no saturated colors.
   - SQLite uses WAL mode. Never delete database records unless explicitly instructed.
   - Collections: Users can create and delete collections. Deleting a collection cascades associations but NEVER deletes saved posts.
+  - Auto-collections (2026-11-10): each post is in exactly one collection. `autoOrganizeCollections()` runs on startup, after every upsert, and when collections are created or edited. It only assigns posts that have no collection (user collections first, then auto ones, then new `auto=1` collections discovered from leftover posts, min 4 posts). Logic lives in `src/topics.ts`; `src/db.ts` and `server/utils/db.ts` are identical copies except the topics import path, so edit both. Deleting an auto collection records its terms in `dismissed_topics` so it isn't recreated.
   - Copy Link: Always copies clean Threads URL stripped of tracking parameters with 2-second inline visual confirmation.
   - Automated sync uses Brave CDP on Linux; cookies are extracted via secret-tool decryption.
   - When writing API routes in server/api/, always use defineEventHandler and createError.
@@ -32,8 +33,24 @@ Gotchas:
 
 ## Engineering Rules for this Repository
 
-1. **Additive Ingestion**: Saved posts imported from Threads are permanent bookmarks. Scrapers and sync operations must never prune or truncate the database.
+1. **Mirror Sync (owner-approved)**: Saved posts removed from Threads are removed locally, but ONLY after a scan that provably reached the end of the saved feed (`completeScan`, set by `reachedEnd` in `scripts/auto-sync-threads.mjs`) and returned at least one post. Capped, interrupted, or empty scans must never prune.
 2. **Dual-Mode Sync Execution**:
    - When web server is running on port 3000, sync requests go via `POST /api/sync/run` with real-time SSE progress streaming.
    - When server is offline, CLI sync operations connect directly to SQLite via `better-sqlite3`.
 3. **Verification**: Always run `npm test` before claiming any feature or bug fix is complete.
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues (yesterdaygrace/SijiSiyu), via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five-label vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
