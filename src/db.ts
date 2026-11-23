@@ -484,7 +484,7 @@ export function updateCollection(
     WHERE id = ?
   `).run(name, icon, color, keywords, id);
 
-  // Editing an auto collection makes it user-owned (auto = 0). New keywords claim only uncategorised posts.
+  // Editing an auto collection makes it user-owned (auto = 0). Re-scans every post not placed by hand: a better keyword match moves it here.
   autoOrganizeCollections();
 
   const countRow = db.prepare("SELECT COUNT(*) AS count FROM post_collections WHERE collection_id = ?").get(id) as {

@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { usePosts } from "~/composables/usePosts";
 import { useCollections } from "~/composables/useCollections";
+import { splitKeywords, keywordStyle, countKeyword } from "~/composables/keywordTags";
 
 const {
   searchQuery,
@@ -17,11 +18,27 @@ const {
   hasActiveFilters,
   resetFilters,
   setCollectionFilter,
+  keywordFilters,
+  toggleKeywordFilter,
   setMediaFilter,
   setDateFilter,
 } = usePosts();
 
 const { collections, collectionIcons } = useCollections();
+// Keywords of the selected collection (or all collections) that actually occur in its posts, most common first.
+const keywordOptions = computed(() => {
+  const f = activeFilter.value;
+  const scope = posts.value.filter((p) => (f === "all" ? true : f === "uncategorized" ? !p.collections?.length : p.collections?.includes(f)));
+  const kws = new Set(
+    collections.value.filter((c) => c.id !== "all" && (f === "all" || f === "uncategorized" || c.id === f)).flatMap((c) => splitKeywords(c.keywords)),
+  );
+  return [...kws]
+    .map((kw) => ({ kw, n: scope.filter((p) => countKeyword(p.text, kw) > 0).length }))
+    .filter((o) => o.n > 0 || keywordFilters.value.includes(o.kw))
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 14);
+});
+
 const searchInput = ref<HTMLInputElement | null>(null);
 
 function handleKeydown(e: KeyboardEvent) {
@@ -213,6 +230,23 @@ const customCollections = computed(() => {
     >
       <svg class="w-4 h-4 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
     </button>
+    </div>
+
+    <!-- Keyword filter: pick one or more to narrow the current collection -->
+    <div v-if="keywordOptions.length" class="flex flex-wrap items-center gap-1.5">
+      <button
+        v-for="o in keywordOptions"
+        :key="o.kw"
+        type="button"
+        @click="toggleKeywordFilter(o.kw)"
+        :aria-pressed="keywordFilters.includes(o.kw)"
+        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold transition-opacity"
+        :class="keywordFilters.length && !keywordFilters.includes(o.kw) ? 'opacity-50 hover:opacity-100' : ''"
+        :style="keywordFilters.includes(o.kw) ? { ...keywordStyle(o.kw), boxShadow: '0 0 0 1px currentColor' } : keywordStyle(o.kw)"
+        :title="`Show only threads mentioning '${o.kw}'`"
+      >
+        #{{ o.kw }}<span class="opacity-70">{{ o.n }}</span>
+      </button>
     </div>
 
     <!-- Row 2: Search Bar + Detailed Specific Filters (Media, Date, Sort, View) -->

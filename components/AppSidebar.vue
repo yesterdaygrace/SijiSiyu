@@ -9,7 +9,7 @@ const emit = defineEmits<{
   (e: "open-sync"): void;
 }>();
 
-const { activeFilter, categoryCounts, setPage } = usePosts();
+const { activeFilter, categoryCounts, setPage, fetchPosts } = usePosts();
 const { collections, collectionIcons, fetchCollections, createCollection, updateCollection, deleteCollection } = useCollections();
 const { authState, devConnect, disconnect } = useAuth();
 const { isLive, syncState } = useSSE();
@@ -46,6 +46,7 @@ async function handleCreateCollection() {
       name,
       keywords: newCollectionKeywords.value.trim(),
     });
+    await fetchPosts(); // server re-scanned posts against the new keywords
     newCollectionName.value = "";
     newCollectionKeywords.value = "";
     showCreateForm.value = false;
@@ -83,6 +84,7 @@ async function handleSaveEdit() {
       name: editName.value.trim(),
       keywords: editKeywords.value.trim(),
     });
+    await fetchPosts(); // server re-scanned posts against the new keywords
     editingCollectionId.value = null;
   } finally {
     isEditing.value = false;
@@ -162,6 +164,7 @@ function handleDevSubmit() {
       <div class="text-[9px] text-[#666666] leading-tight">
         Comma-separated keywords will auto-assign saved threads into this collection.
       </div>
+      <KeywordChips :keywords="newCollectionKeywords" />
       <div class="flex items-center justify-end gap-1.5 pt-1">
         <button
           @click="cancelCreate"
@@ -208,6 +211,7 @@ function handleDevSubmit() {
             @keydown.enter="handleSaveEdit"
             @keydown.esc="cancelEdit"
           />
+          <KeywordChips :keywords="editKeywords" />
           <div class="flex items-center justify-end gap-1.5 pt-0.5">
             <button
               @click="cancelEdit"
@@ -241,13 +245,7 @@ function handleDevSubmit() {
               <CollectionIcon :name="collectionIcons[cat.id]" class="w-4 h-4" />
                             <div class="min-w-0">
                 <div class="truncate leading-snug">{{ cat.name }}</div>
-                <div 
-                  v-if="cat.keywords" 
-                  class="text-[9px] text-[#666666] truncate max-w-[120px] font-mono leading-none mt-0.5"
-                  :title="'Keywords: ' + cat.keywords"
-                >
-                  tags: {{ cat.keywords }}
-                </div>
+                <KeywordChips v-if="cat.keywords" :keywords="cat.keywords" class="mt-0.5 max-w-[140px] max-h-[2.6em] overflow-hidden" :title="'Keywords: ' + cat.keywords" />
               </div>
             </div>
 

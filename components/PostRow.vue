@@ -4,6 +4,7 @@ import type { SavedPost } from "~/composables/usePosts";
 import { usePosts } from "~/composables/usePosts";
 import { useCollections } from "~/composables/useCollections";
 import { useToast } from "~/composables/useToast";
+import { splitKeywords, keywordStyle, countKeyword } from "~/composables/keywordTags";
 import { copyToClipboard, cleanThreadsUrl } from "~/composables/useClipboard";
 
 const props = defineProps<{
@@ -37,6 +38,24 @@ const formattedDate = computed(() => {
 const assignedCollections = computed(() => {
   if (!props.post.collections || props.post.collections.length === 0) return [];
   return collections.value.filter((c) => c.id !== "all" && props.post.collections?.includes(c.id));
+});
+
+// Keywords from every collection that occur in this post, with occurrence counts (once or many).
+const detectedKeywords = computed(() => {
+  const text = props.post.text.toLowerCase();
+  const seen = new Set<string>();
+  const out: { kw: string; count: number }[] = [];
+  for (const c of collections.value) {
+    if (c.id === "all" || !c.keywords) continue;
+    for (const kw of splitKeywords(c.keywords)) {
+      if (seen.has(kw)) continue;
+      seen.add(kw);
+      const count = countKeyword(text, kw);
+      if (!count) continue;
+      out.push({ kw, count });
+    }
+  }
+  return out;
 });
 
 const availableCustomCollections = computed(() => {
@@ -110,6 +129,17 @@ async function handleToggleCollection(colId: string) {
 
       <!-- Footer Tags & Collection Badges -->
       <div class="flex items-center gap-2 mt-3.5 flex-wrap">
+
+        <!-- Detected keyword tags (colorful, count shown when repeated) -->
+        <span
+          v-for="k in detectedKeywords"
+          :key="'kw-' + k.kw"
+          class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold"
+          :style="keywordStyle(k.kw)"
+          :title="`Keyword '${k.kw}' found ${k.count}×`"
+        >
+          #{{ k.kw }}<span v-if="k.count > 1" class="opacity-80">×{{ k.count }}</span>
+        </span>
 
         <!-- Custom Collection Badges (Clickable to Filter) -->
         <button

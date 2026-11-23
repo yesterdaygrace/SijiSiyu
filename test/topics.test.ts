@@ -74,6 +74,19 @@ test("auto-organize: each post lands in exactly one collection and no post is de
   assert.equal(dbm.listCollections().some((c) => c.keywords.split(",").includes("ansible")), false);
 });
 
+test("auto-organize: editing keywords re-scans posts and moves auto-placed ones, not manual ones", () => {
+  const url = (id: string) => `https://www.threads.net/@someone/post/${id}`;
+  const home = dbm.createCollection({ name: "Homebase", keywords: "quillstack" });
+  const target = dbm.createCollection({ name: "Target", keywords: "unrelatedword" });
+  dbm.upsertSavedPosts([post("e1", "quillstack and flintwave"), post("e2", "quillstack and flintwave too")]);
+  assert.deepEqual(dbm.getPostCollections(url("e1")), [home.id]);
+  dbm.assignPostToCollection(url("e2"), home.id, "add"); // hand-placed
+
+  dbm.updateCollection(target.id, { keywords: "unrelatedword,flintwave,quillstack,quillstack2" });
+  assert.deepEqual(dbm.getPostCollections(url("e1")), [target.id]);
+  assert.deepEqual(dbm.getPostCollections(url("e2")), [home.id]);
+});
+
 test("auto-organize: collection name works as keyword, re-sorts auto links, never moves manual ones", () => {
   const url = (id: string) => `https://www.threads.net/@someone/post/${id}`;
   const old = dbm.createCollection({ name: "Catchall", keywords: "pipeline" });

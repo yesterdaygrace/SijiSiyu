@@ -1,6 +1,7 @@
 import { ref, computed } from "vue";
 import { useToast } from "./useToast";
 import { useCollections } from "./useCollections";
+import { countKeyword } from "./keywordTags";
 
 export interface SavedPost {
   permalink: string;
@@ -55,6 +56,7 @@ const totalCount = ref(0);
 const isLoading = ref(false);
 const searchQuery = ref("");
 const activeFilter = ref("all");
+const keywordFilters = ref<string[]>([]); // all selected keywords must appear (AND)
 const mediaFilter = ref<"all" | "media" | "text" | "links">("all");
 const dateFilter = ref<"all" | "today" | "week" | "month">("all");
 const currentSort = ref<"recent_saved" | "oldest_saved" | "newest_post" | "oldest_post" | "author_asc">("recent_saved");
@@ -146,6 +148,8 @@ export function usePosts() {
       } else if (filter !== "all") {
         if (!p.collections?.includes(filter)) return false;
       }
+
+      if (keywordFilters.value.some((kw) => !countKeyword(p.text, kw))) return false;
 
       // 2. Media filter
       if (media === "media") {
@@ -250,6 +254,7 @@ export function usePosts() {
       activeFilter.value !== "all" ||
       mediaFilter.value !== "all" ||
       dateFilter.value !== "all" ||
+      keywordFilters.value.length > 0 ||
       searchQuery.value.trim() !== ""
     );
   });
@@ -258,12 +263,21 @@ export function usePosts() {
     activeFilter.value = "all";
     mediaFilter.value = "all";
     dateFilter.value = "all";
+    keywordFilters.value = [];
     searchQuery.value = "";
     currentPage.value = 1;
   }
 
   function setCollectionFilter(id: string) {
     activeFilter.value = id;
+    keywordFilters.value = [];
+    currentPage.value = 1;
+  }
+
+  function toggleKeywordFilter(kw: string) {
+    const i = keywordFilters.value.indexOf(kw);
+    if (i >= 0) keywordFilters.value.splice(i, 1);
+    else keywordFilters.value.push(kw);
     currentPage.value = 1;
   }
 
@@ -290,6 +304,7 @@ export function usePosts() {
     isLoading,
     searchQuery,
     activeFilter,
+    keywordFilters,
     mediaFilter,
     dateFilter,
     currentSort,
@@ -308,6 +323,7 @@ export function usePosts() {
     setPage,
     resetFilters,
     setCollectionFilter,
+    toggleKeywordFilter,
     setMediaFilter,
     setDateFilter,
   };
