@@ -4,13 +4,15 @@ import type { SavedPost } from "~/composables/usePosts";
 import { usePosts } from "~/composables/usePosts";
 import { useCollections } from "~/composables/useCollections";
 import { useToast } from "~/composables/useToast";
+import { useConfirm } from "~/composables/useConfirm";
 import { copyToClipboard, cleanThreadsUrl } from "~/composables/useClipboard";
 
 const props = defineProps<{
   post: SavedPost;
 }>();
 
-const { deletePost, setCollectionFilter } = usePosts();
+const { deletePost, setCollectionFilter, selectedPermalinks, toggleSelected } = usePosts();
+const { confirmDialog } = useConfirm();
 const { collections, togglePostCollection } = useCollections();
 const { showToast } = useToast();
 
@@ -57,10 +59,13 @@ async function copyPermalink() {
   }
 }
 
-function handleUnsave() {
-  if (confirm(`Remove saved post from @${props.post.username}?`)) {
-    deletePost(props.post.permalink);
-  }
+async function handleUnsave() {
+  const ok = await confirmDialog({
+    title: "Remove saved post?",
+    message: `The post from @${props.post.username} will be removed from your local library.`,
+    confirmLabel: "Remove",
+  });
+  if (ok) deletePost(props.post.permalink);
 }
 
 async function handleToggleCollection(colId: string) {
@@ -78,7 +83,7 @@ async function handleToggleCollection(colId: string) {
 <template>
   <article 
     class="relative flex flex-col justify-between p-5 rounded-2xl bg-surface border border-line hover:border-line-strong hover:bg-surface-hover transition-all duration-200 group"
-    :class="{ 'animate-slide-in border-white/40': post.isNew }"
+    :class="{ 'animate-slide-in border-white/40': post.isNew, '!border-white/60': selectedPermalinks.includes(post.permalink) }"
   >
     <!-- Top Header -->
     <div>
@@ -99,7 +104,13 @@ async function handleToggleCollection(colId: string) {
             <div class="text-[10px] text-muted">{{ formattedDate }}</div>
           </div>
         </div>
-
+        <input
+      type="checkbox"
+      :checked="selectedPermalinks.includes(post.permalink)"
+      @change="toggleSelected(post.permalink)"
+      :aria-label="`Select post from @${post.username}`"
+      class="w-4 h-4 accent-white cursor-pointer shrink-0"
+    />
       </div>
 
       <!-- Text Body -->

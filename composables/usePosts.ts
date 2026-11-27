@@ -63,6 +63,7 @@ const currentSort = ref<"recent_saved" | "oldest_saved" | "newest_post" | "oldes
 const viewMode = ref<"grid" | "list">("list");
 const currentPage = ref(1);
 const itemsPerPage = ref(12);
+const selectedPermalinks = ref<string[]>([]);
 
 export function usePosts() {
   const { showToast } = useToast();
@@ -101,11 +102,37 @@ export function usePosts() {
         params: { permalink },
       });
       posts.value = posts.value.filter((p) => p.permalink !== permalink);
+      selectedPermalinks.value = selectedPermalinks.value.filter((p) => p !== permalink);
       totalCount.value = Math.max(0, totalCount.value - 1);
       showToast("Post removed from local library", "info");
     } catch (err: any) {
       showToast("Failed to delete post: " + (err?.data?.message || err.message), "warning");
     }
+  }
+
+  function toggleSelected(permalink: string) {
+    const i = selectedPermalinks.value.indexOf(permalink);
+    if (i >= 0) selectedPermalinks.value.splice(i, 1);
+    else selectedPermalinks.value.push(permalink);
+  }
+
+  function clearSelection() {
+    selectedPermalinks.value = [];
+  }
+
+  // shortcut: one DELETE request per post; add a batch endpoint if bulk deletes get large.
+  async function deleteSelected() {
+    const targets = [...selectedPermalinks.value];
+    const results = await Promise.allSettled(
+      targets.map((permalink) => $fetch("/api/saved-posts", { method: "DELETE", params: { permalink } })),
+    );
+    const removed = new Set(targets.filter((_, i) => results[i].status === "fulfilled"));
+    posts.value = posts.value.filter((p) => !removed.has(p.permalink));
+    selectedPermalinks.value = selectedPermalinks.value.filter((p) => !removed.has(p));
+    totalCount.value = Math.max(0, totalCount.value - removed.size);
+    const failed = targets.length - removed.size;
+    if (failed) showToast(`Removed ${removed.size} posts, ${failed} failed`, "warning");
+    else showToast(`Removed ${removed.size} posts from local library`, "info");
   }
 
   async function syncPosts(inputPosts: SavedPost[], completeScan = false, source = "manual-import") {
@@ -311,6 +338,7 @@ export function usePosts() {
     viewMode,
     currentPage,
     itemsPerPage,
+    selectedPermalinks,
     totalPages,
     filteredPosts,
     paginatedPosts,
@@ -318,6 +346,9 @@ export function usePosts() {
     hasActiveFilters,
     fetchPosts,
     deletePost,
+    toggleSelected,
+    clearSelection,
+    deleteSelected,
     syncPosts,
     populateSamplePosts,
     setPage,

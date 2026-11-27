@@ -4,6 +4,7 @@ import { usePosts } from "~/composables/usePosts";
 import { useCollections, type CollectionItem } from "~/composables/useCollections";
 import { useAuth } from "~/composables/useAuth";
 import { useSSE } from "~/composables/useSSE";
+import { useConfirm } from "~/composables/useConfirm";
 
 const emit = defineEmits<{
   (e: "open-sync"): void;
@@ -13,6 +14,7 @@ const { activeFilter, categoryCounts, setPage, fetchPosts } = usePosts();
 const { collections, collectionIcons, fetchCollections, createCollection, updateCollection, deleteCollection } = useCollections();
 const { authState, devConnect, disconnect } = useAuth();
 const { isLive, syncState } = useSSE();
+const { confirmDialog } = useConfirm();
 
 const showCreateForm = ref(false);
 const newCollectionName = ref("");
@@ -93,7 +95,10 @@ async function handleSaveEdit() {
 
 async function handleDeleteCollection(cat: CollectionItem) {
   if (cat.id === "all") return;
-  const ok = confirm(`Delete collection "${cat.name}"?\nSaved posts inside this collection will NOT be deleted.`);
+  const ok = await confirmDialog({
+    title: `Delete collection "${cat.name}"?`,
+    message: "Saved posts inside this collection will NOT be deleted.",
+  });
   if (!ok) return;
 
   await deleteCollection(cat.id);
@@ -114,13 +119,9 @@ function handleDevSubmit() {
   <aside class="w-64 border-r border-line bg-[#080808] flex flex-col h-screen sticky top-0 p-5 shrink-0 z-20 overflow-y-auto">
     <!-- Brand -->
     <div class="flex items-center gap-3 px-2 mb-8">
-      <div class="w-9 h-9 rounded-xl bg-white text-black font-extrabold flex items-center justify-center border border-white shrink-0 shadow-sm">
-        <svg class="w-5 h-5 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
-        </svg>
-      </div>
+      <img src="/logo.png" alt="SijiSiyu logo" class="w-9 h-9 shrink-0" />
       <div>
-        <div class="font-display font-extrabold text-xl text-white tracking-tight leading-none">saved.</div>
+        <div class="font-display font-extrabold text-xl text-white tracking-tight leading-none">SijiSiyu</div>
         <div class="text-[10px] tracking-widest uppercase font-bold text-muted mt-1">Threads Library</div>
       </div>
     </div>

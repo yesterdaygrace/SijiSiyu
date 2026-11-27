@@ -3,6 +3,7 @@ import { ref, onMounted, onUnmounted } from "vue";
 import { usePosts } from "~/composables/usePosts";
 import { useAuth } from "~/composables/useAuth";
 import { useSSE } from "~/composables/useSSE";
+import { useConfirm } from "~/composables/useConfirm";
 
 const {
   paginatedPosts,
@@ -13,7 +14,26 @@ const {
   viewMode,
   hasActiveFilters,
   resetFilters,
+  selectedPermalinks,
+  clearSelection,
+  deleteSelected,
 } = usePosts();
+const { confirmDialog } = useConfirm();
+
+function selectPage() {
+  const add = paginatedPosts.value.map((p) => p.permalink).filter((p) => !selectedPermalinks.value.includes(p));
+  selectedPermalinks.value.push(...add);
+}
+
+async function handleDeleteSelected() {
+  const n = selectedPermalinks.value.length;
+  const ok = await confirmDialog({
+    title: `Remove ${n} saved post${n === 1 ? "" : "s"}?`,
+    message: "The selected posts will be removed from your local library.",
+    confirmLabel: "Remove",
+  });
+  if (ok) await deleteSelected();
+}
 const { fetchStatus } = useAuth();
 const { connect, disconnect } = useSSE();
 
@@ -56,6 +76,27 @@ onUnmounted(() => {
 
       <!-- Post Feed -->
       <div class="flex-1">
+        <!-- Bulk selection bar -->
+        <div
+          v-if="selectedPermalinks.length > 0"
+          class="sticky top-4 z-20 flex items-center justify-between gap-3 mb-4 px-4 py-2.5 rounded-xl bg-[#141414] border border-line-strong text-xs shadow-2xl animate-slide-in flex-wrap"
+        >
+          <div class="flex items-center gap-3">
+            <span class="text-white font-semibold">{{ selectedPermalinks.length }} selected</span>
+            <button @click="selectPage" class="text-muted hover:text-white underline underline-offset-2">Select page</button>
+            <button @click="clearSelection" class="text-muted hover:text-white underline underline-offset-2">Clear</button>
+          </div>
+          <button
+            @click="handleDeleteSelected"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white text-black font-extrabold hover:bg-[#e5e5e5] transition-colors"
+          >
+            <svg class="w-3.5 h-3.5 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+            </svg>
+            Delete selected
+          </button>
+        </div>
+
         <!-- Loading State -->
         <div v-if="isLoading && filteredPosts.length === 0" class="space-y-4 py-8">
           <div v-for="i in 3" :key="i" class="p-6 rounded-2xl bg-surface border border-line animate-pulse space-y-3">

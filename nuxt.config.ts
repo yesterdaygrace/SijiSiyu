@@ -18,7 +18,7 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
-      title: "Saved — Your Threads library",
+      title: "SijiSiyu — Your Threads library",
       meta: [
         { charset: "utf-8" },
         { name: "viewport", content: "width=device-width, initial-scale=1" },
@@ -26,7 +26,8 @@ export default defineNuxtConfig({
         { name: "description", content: "A minimalist monochrome library for your saved Threads posts." },
       ],
       link: [
-        { rel: "icon", type: "image/svg+xml", href: "/logo.svg" },
+        { rel: "icon", type: "image/png", href: "/logo.png?v=2" },
+        { rel: "apple-touch-icon", href: "/logo.png?v=2" },
         { rel: "preconnect", href: "https://fonts.googleapis.com" },
         { rel: "preconnect", href: "https://fonts.gstatic.com", crossorigin: "" },
         {
