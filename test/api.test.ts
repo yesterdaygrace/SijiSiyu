@@ -122,7 +122,7 @@ test("API: Full workflow: dev-connect, sync posts, list, delete, disconnect", as
   const listData = await listRes.json();
   assert.equal(listData.meta.total, 1);
   assert.equal(listData.meta.sort, "author_asc");
-  assert.equal(listData.data[0].username, "developer_test");
+  assert.equal(listData.posts[0].username, "developer_test");
 
   // 5. Delete post
   const deleteRes = await fetch(
@@ -352,4 +352,27 @@ test("API: Security headers and CORS defense", async () => {
   const statusRes = await fetch(`${baseUrl}/api/auth/status`);
   assert.ok(statusRes.headers.get("x-ratelimit-limit"));
   assert.ok(statusRes.headers.get("x-ratelimit-remaining"));
+});
+
+
+test("API: a cross-site form post cannot wipe the library", async () => {
+  clearSavedPosts();
+  const seed = await fetch(`${baseUrl}/api/saved-posts/sync`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ posts: [{ permalink: "https://www.threads.net/@csrf_test/post/KEEP1", username: "csrf_test" }] }),
+  });
+  assert.equal(seed.status, 200);
+
+  // A plain HTML form on another site: repeated "posts" becomes an array of strings, which used to sanitize to [].
+  const attack = await fetch(`${baseUrl}/api/saved-posts/sync`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: "https://evil.example" },
+    body: "posts=a&posts=b&completeScan=1&confirmEmpty=1",
+  });
+  assert.equal(attack.status, 403);
+
+  const list = await (await fetch(`${baseUrl}/api/saved-posts`)).json();
+  assert.equal(list.total, 1);
+  clearSavedPosts();
 });

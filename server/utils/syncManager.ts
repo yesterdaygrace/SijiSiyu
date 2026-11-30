@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { broadcastEvent } from "./sse";
 
 export interface SyncState {
@@ -61,39 +62,37 @@ export function startSyncJob(options: { fullScan?: boolean } = {}): { ok: boolea
     stdio: ["ignore", "pipe", "pipe"],
   });
 
-  syncProcess.stdout?.on("data", (chunk: Buffer) => {
-    const lines = chunk.toString().split("\n");
-    for (const line of lines) {
-      if (line.startsWith("[SYNC_EVENT] ")) {
-        try {
-          const raw = line.slice("[SYNC_EVENT] ".length).trim();
-          const event = JSON.parse(raw);
+  // readline joins lines split across stdout chunks; splitting each chunk dropped events.
+  createInterface({ input: syncProcess.stdout! }).on("line", (line) => {
+    if (line.startsWith("[SYNC_EVENT] ")) {
+      try {
+        const raw = line.slice("[SYNC_EVENT] ".length).trim();
+        const event = JSON.parse(raw);
 
-          if (event.type === "step") {
-            currentSync.step = event.step;
-            currentSync.message = event.message || currentSync.message;
-            if (event.scannedCount !== undefined) currentSync.scannedCount = event.scannedCount;
-          } else if (event.type === "progress") {
-            if (event.scannedCount !== undefined) currentSync.scannedCount = event.scannedCount;
-            if (typeof event.scroll === "number") currentSync.scroll = event.scroll;
-            if (typeof event.maxScrolls === "number") currentSync.maxScrolls = event.maxScrolls;
-            if (event.message) currentSync.message = event.message;
-          } else if (event.type === "complete") {
-            currentSync.step = "completed";
-            currentSync.message = event.message || "Sync completed successfully!";
-            currentSync.importedCount = event.importedCount || 0;
-            currentSync.isRunning = false;
-          } else if (event.type === "error") {
-            currentSync.step = "error";
-            currentSync.error = event.error || event.message;
-            currentSync.message = event.message || "Sync failed";
-            currentSync.requiresAuth = Boolean(event.requiresAuth);
-            currentSync.isRunning = false;
-          }
+        if (event.type === "step") {
+          currentSync.step = event.step;
+          currentSync.message = event.message || currentSync.message;
+          if (event.scannedCount !== undefined) currentSync.scannedCount = event.scannedCount;
+        } else if (event.type === "progress") {
+          if (event.scannedCount !== undefined) currentSync.scannedCount = event.scannedCount;
+          if (typeof event.scroll === "number") currentSync.scroll = event.scroll;
+          if (typeof event.maxScrolls === "number") currentSync.maxScrolls = event.maxScrolls;
+          if (event.message) currentSync.message = event.message;
+        } else if (event.type === "complete") {
+          currentSync.step = "completed";
+          currentSync.message = event.message || "Sync completed successfully!";
+          currentSync.importedCount = event.importedCount || 0;
+          currentSync.isRunning = false;
+        } else if (event.type === "error") {
+          currentSync.step = "error";
+          currentSync.error = event.error || event.message;
+          currentSync.message = event.message || "Sync failed";
+          currentSync.requiresAuth = Boolean(event.requiresAuth);
+          currentSync.isRunning = false;
+        }
 
-          broadcastEvent("sync_event", { ...currentSync, rawEvent: event });
-        } catch {}
-      }
+        broadcastEvent("sync_event", { ...currentSync, rawEvent: event });
+      } catch {}
     }
   });
 

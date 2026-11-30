@@ -16,14 +16,14 @@ Sync account:    ./start.sh sync  (or 'saved sync', 'saved sync --full')
 Layout:
   - app.vue, pages/, components/, composables/: Nuxt 4 frontend (Tailwind v4, Vue 3)
   - server/api/, server/utils/: Nitro backend API handlers & SSE streams
-  - src/db.ts, data/: SQLite schema, migration, and runtime database
+  - server/utils/db.ts, data/: SQLite schema, migration, and runtime database
   - scripts/: auto-sync-threads.mjs (Brave CDP cookie & bookmark ingestion)
   - start.sh: CLI orchestration daemon & management tool
 Gotchas:
   - Pure black & white OLED palette (#000000, #ffffff, #141414, #222222); no saturated colors.
   - SQLite uses WAL mode. Never delete database records unless explicitly instructed.
   - Collections: Users can create and delete collections. Deleting a collection cascades associations but NEVER deletes saved posts.
-  - Auto-collections (2026-11-10): each post is in exactly one collection. `autoOrganizeCollections()` runs on startup, after every upsert, and when collections are created or edited. It only assigns posts that have no collection (user collections first, then auto ones, then new `auto=1` collections discovered from leftover posts, min 4 posts). Logic lives in `src/topics.ts`; `src/db.ts` and `server/utils/db.ts` are identical copies except the topics import path, so edit both. Deleting an auto collection records its terms in `dismissed_topics` so it isn't recreated.
+  - Auto-collections (2026-11-10): each post is in exactly one collection. `autoOrganizeCollections()` runs on startup, after every upsert, and when collections are created or edited. It only assigns posts that have no collection (user collections first, then auto ones, then new `auto=1` collections discovered from leftover posts, min 4 posts). Logic lives in `src/topics.ts`; the database code is `server/utils/db.ts` (the old `src/` copies and Express server were removed 2026-11-28). Deleting an auto collection records its terms in `dismissed_topics` so it isn't recreated.
   - Copy Link: Always copies clean Threads URL stripped of tracking parameters with 2-second inline visual confirmation.
   - Automated sync uses Brave CDP on Linux; cookies are extracted via secret-tool decryption.
   - When writing API routes in server/api/, always use defineEventHandler and createError.

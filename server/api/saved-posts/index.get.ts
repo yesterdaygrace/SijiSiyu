@@ -14,18 +14,8 @@ export default defineEventHandler((event) => {
   setResponseHeader(event, "Cache-Control", "no-cache, no-store, must-revalidate");
 
   return {
-    data: posts,
     posts,
-    meta: {
-      total,
-      limit,
-      offset,
-      sort: sort || "recent_saved",
-      latestSync: getLatestSyncRun(),
-    },
     total,
-    limit,
-    offset,
-    latestSyncRun: getLatestSyncRun(),
+    meta: { total, limit, offset, sort: sort || "recent_saved", latestSync: getLatestSyncRun() },
   };
 });

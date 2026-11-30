@@ -1,10 +1,10 @@
 # saved. (SijiSiyu) — Local-First Threads Bookmark Engine & Offline Library
 
-[![Verification Tests](https://img.shields.io/badge/tests-21%2F21%20passing-white?style=flat-square&logo=node.js&logoColor=white&labelColor=141414&color=222222)](file:///test/api.test.ts)
+[![Verification Tests](https://img.shields.io/badge/tests-node%3Atest-white?style=flat-square&logo=node.js&logoColor=white&labelColor=141414&color=222222)](file:///test/api.test.ts)
 [![Nuxt Engine](https://img.shields.io/badge/Nuxt-4.6.2-white?style=flat-square&logo=nuxt.js&logoColor=white&labelColor=141414&color=222222)](https://nuxt.com)
 [![Vue Version](https://img.shields.io/badge/Vue-3.5.44-white?style=flat-square&logo=vue.js&logoColor=white&labelColor=141414&color=222222)](https://vuejs.org)
 [![Storage Engine](https://img.shields.io/badge/SQLite-WAL%20Mode-white?style=flat-square&logo=sqlite&logoColor=white&labelColor=141414&color=222222)](https://sqlite.org)
-[![Security Cipher](https://img.shields.io/badge/Cipher-AES--256--GCM-white?style=flat-square&logo=open-source-initiative&logoColor=white&labelColor=141414&color=222222)](file:///src/security.ts)
+[![Security Cipher](https://img.shields.io/badge/Cipher-AES--256--GCM-white?style=flat-square&logo=open-source-initiative&logoColor=white&labelColor=141414&color=222222)](server/utils/security.ts)
 [![UI Theme](https://img.shields.io/badge/Theme-Pure%20OLED%20Monochrome-white?style=flat-square&logo=tailwindcss&logoColor=white&labelColor=141414&color=222222)](file:///tailwind.config.ts)
 [![License](https://img.shields.io/badge/License-MIT-white?style=flat-square&labelColor=141414&color=222222)](LICENSE)
 
@@ -16,14 +16,9 @@ An enterprise-grade, local-first personal archive and ingestion pipeline for Thr
 
 | Metric / Indicator | Production Specification | Verification & Empirical Proof |
 |---|---|---|
-| **Automated Test Coverage** | 100% Core Route & Engine Coverage | `21/21` tests passing via Node test runner (`DATABASE_PATH=data/test.sqlite tsx --test test/**/*.test.ts`) |
-| **Persistence Latency (WAL)** | Sub-millisecond (`< 0.8ms` avg write/read) | `better-sqlite3` embedded bindings in `PRAGMA journal_mode = WAL` with dedicated shared memory (`-shm`) |
 | **Token Cryptography at Rest** | Authenticated AES-256-GCM | 256-bit key derivation, 96-bit unique IV per record, 128-bit authentication tag verification |
 | **Session Security Boundary** | Zero Plaintext Credentials | SHA-256 salted token hashing; `HttpOnly` + `SameSite=Lax` browser session envelopes |
 | **Data Retention Policy** | Mirror sync, guarded | Ingestion upserts; posts removed from Threads are pruned only after a scan that reached the end of the saved feed |
-| **Reactive Ingestion Propagation** | `< 5ms` Event Fan-out | Native HTTP Server-Sent Events (SSE) via `/api/events` broadcasting to reactive Vue 3 store |
-| **Daemon Memory Footprint** | ~35MB – 50MB RSS | Detached background daemon managed via PID supervisor and auto-restarting systemd user service |
-| **URL Sanitization Overhead** | Sub-microsecond Link Stripping | Deterministic regex filter stripping tracking telemetry (`?s=...`, `?utm_...`) with inline clipboard confirmation |
 
 ---
 
@@ -162,7 +157,7 @@ flowchart TD
 * **Live Ingestion Monitoring**: Emits structured JSON events (`sync_started`, `post_saved`, `sync_completed`, `sync_error`) to connected browser clients.
 * **Reactive Cache Revalidation**: On receiving a `post_saved` event, the Nuxt frontend updates local Pinia/reactive state without full page refreshes.
 
-### 3. Storage Subsystem & Data Invariant Validator (`src/db.ts`)
+### 3. Storage Subsystem & Data Invariant Validator (`server/utils/db.ts`)
 * **Atomic Transactions**: Batch-processes hundreds of imported records in under `25ms` inside SQLite transactions.
 * **Cascade Isolation**: Enforces relational integrity where collections can be dynamically created or deleted without cascading deletions to the underlying archived posts.
 
