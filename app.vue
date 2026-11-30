@@ -3,5 +3,6 @@
     <NuxtPage />
     <ToastNotification />
     <ConfirmDialog />
+    <PostPreviewModal />
   </div>
 </template>

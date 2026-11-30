@@ -10,7 +10,6 @@ const {
   mediaFilter,
   dateFilter,
   currentSort,
-  viewMode,
   setPage,
   filteredPosts,
   posts,
@@ -348,29 +347,6 @@ const customCollections = computed(() => {
           </div>
         </div>
 
-        <!-- View Switcher -->
-        <div class="flex items-center p-1 bg-surface border border-line rounded-xl shrink-0">
-          <button
-            @click="viewMode = 'list'"
-            :class="viewMode === 'list' ? 'bg-[#222222] text-white shadow-sm' : 'text-muted hover:text-white'"
-            class="p-1.5 rounded-lg transition-colors"
-            title="List view"
-          >
-            <svg class="w-4 h-4 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
-            </svg>
-          </button>
-          <button
-            @click="viewMode = 'grid'"
-            :class="viewMode === 'grid' ? 'bg-[#222222] text-white shadow-sm' : 'text-muted hover:text-white'"
-            class="p-1.5 rounded-lg transition-colors"
-            title="Grid view"
-          >
-            <svg class="w-4 h-4 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>
-            </svg>
-          </button>
-        </div>
       </div>
     </div>
 

@@ -11,7 +11,6 @@ const {
   isLoading,
   fetchPosts,
   populateSamplePosts,
-  viewMode,
   hasActiveFilters,
   resetFilters,
   selectedPermalinks,
@@ -141,15 +140,6 @@ onUnmounted(() => {
               Load Sample Posts
             </button>
           </div>
-        </div>
-
-        <!-- List View -->
-        <div v-else-if="viewMode === 'list'" class="space-y-3">
-          <PostRow 
-            v-for="post in paginatedPosts" 
-            :key="post.permalink" 
-            :post="post" 
-          />
         </div>
 
         <!-- Grid View -->

@@ -60,7 +60,6 @@ const keywordFilters = ref<string[]>([]); // all selected keywords must appear (
 const mediaFilter = ref<"all" | "media" | "text" | "links">("all");
 const dateFilter = ref<"all" | "today" | "week" | "month">("all");
 const currentSort = ref<"recent_saved" | "oldest_saved" | "newest_post" | "oldest_post" | "author_asc">("recent_saved");
-const viewMode = ref<"grid" | "list">("list");
 const currentPage = ref(1);
 const itemsPerPage = ref(12);
 const selectedPermalinks = ref<string[]>([]);
@@ -335,7 +334,6 @@ export function usePosts() {
     mediaFilter,
     dateFilter,
     currentSort,
-    viewMode,
     currentPage,
     itemsPerPage,
     selectedPermalinks,

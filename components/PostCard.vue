@@ -5,6 +5,8 @@ import { usePosts } from "~/composables/usePosts";
 import { useCollections } from "~/composables/useCollections";
 import { useToast } from "~/composables/useToast";
 import { useConfirm } from "~/composables/useConfirm";
+import { usePostPreview } from "~/composables/usePostPreview";
+import { splitPostText } from "~/composables/postParts";
 import { copyToClipboard, cleanThreadsUrl } from "~/composables/useClipboard";
 
 const props = defineProps<{
@@ -13,10 +15,12 @@ const props = defineProps<{
 
 const { deletePost, setCollectionFilter, selectedPermalinks, toggleSelected } = usePosts();
 const { confirmDialog } = useConfirm();
+const { openFromClick } = usePostPreview();
 const { collections, togglePostCollection } = useCollections();
 const { showToast } = useToast();
 
 const copied = ref(false);
+const body = computed(() => splitPostText(props.post.text, props.post.username).body);
 const showCollectionMenu = ref(false);
 
 const initials = computed(() => {
@@ -82,7 +86,8 @@ async function handleToggleCollection(colId: string) {
 
 <template>
   <article 
-    class="relative flex flex-col justify-between p-5 rounded-2xl bg-surface border border-line hover:border-line-strong hover:bg-surface-hover transition-all duration-200 group"
+    class="relative flex flex-col justify-between p-5 rounded-2xl bg-surface border border-line hover:border-line-strong hover:bg-surface-hover transition-all duration-200 group cursor-pointer"
+    @click="openFromClick($event, post)"
     :class="{ 'animate-slide-in border-white/40': post.isNew, '!border-white/60': selectedPermalinks.includes(post.permalink) }"
   >
     <!-- Top Header -->
@@ -115,7 +120,7 @@ async function handleToggleCollection(colId: string) {
 
       <!-- Text Body -->
       <p class="text-xs text-body leading-relaxed line-clamp-6 whitespace-pre-line select-text mt-2">
-        {{ post.text }}
+        {{ body }}
       </p>
 
       <!-- Assigned Custom Collections Badges (Clickable to Filter) -->
