@@ -52,12 +52,13 @@ onMounted(async () => {
 onUnmounted(() => {
   disconnect();
 });
+const sidebarOpen = useCookie<boolean>("sidebarOpen", { default: () => true });
 </script>
 
 <template>
   <div class="min-h-screen bg-oled text-white flex">
     <!-- Desktop Sidebar -->
-    <AppSidebar @open-sync="isSyncModalOpen = true" />
+    <AppSidebar v-show="sidebarOpen" @open-sync="isSyncModalOpen = true" />
 
     <!-- Main Content Area -->
     <main class="flex-1 min-w-0 p-6 md:p-10 max-w-7xl mx-auto flex flex-col">

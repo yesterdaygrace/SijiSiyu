@@ -13,6 +13,7 @@ const { activeFilter, filteredPosts, fetchPosts, isLoading } = usePosts();
 const { collections } = useCollections();
 const { authState } = useAuth();
 const { isLive, syncState } = useSSE();
+const sidebarOpen = useCookie<boolean>("sidebarOpen", { default: () => true });
 
 const activeFilterTitle = computed(() => {
   if (activeFilter.value === "all") return "All Saved";
@@ -24,8 +25,22 @@ const activeFilterTitle = computed(() => {
 
 <template>
   <header class="flex items-center justify-between gap-4 mb-8">
-    <!-- Breadcrumb -->
+    <!-- Sidebar Toggle + Breadcrumb -->
     <div class="flex items-center gap-2 text-xs text-muted">
+      <button
+        @click="sidebarOpen = !sidebarOpen"
+        :aria-label="sidebarOpen ? 'Hide sidebar' : 'Show sidebar'"
+        :aria-pressed="sidebarOpen"
+        :title="sidebarOpen ? 'Hide sidebar' : 'Show sidebar'"
+        class="w-8 h-8 mr-1 rounded-xl border border-line bg-surface hover:border-line-strong hover:bg-surface-hover flex items-center justify-center text-body hover:text-white transition-colors"
+      >
+        <svg class="w-4 h-4 stroke-current fill-none" viewBox="0 0 24 24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect width="18" height="18" x="3" y="3" rx="2"/>
+          <path d="M9 3v18"/>
+          <path v-if="sidebarOpen" d="m16 15-3-3 3-3"/>
+          <path v-else d="m14 9 3 3-3 3"/>
+        </svg>
+      </button>
       <span>Library</span>
       <span>/</span>
       <span class="text-white font-semibold flex items-center gap-1.5">
